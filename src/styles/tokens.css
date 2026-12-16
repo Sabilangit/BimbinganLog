@@ -1,0 +1,17 @@
+:root {
+  /* Token dari Document/DESIGN_SYSTEM.md §01 */
+  --primary: #2563EB;
+  --primary-dark: #1E40AF;
+  --ink: #1E293B;
+  --muted: #64748B;
+  --background: #F8FAFC;
+  --surface: #FFFFFF;
+  --border: #E2E8F0;
+  --success: #16A34A;
+  --warning: #F59E0B;
+  --danger: #DC2626;
+  --info: #0EA5E9;
+  --radius-card: 14px;
+  --radius-button: 10px;
+  --radius-input: 10px;
+}
