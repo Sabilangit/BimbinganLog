@@ -1,0 +1,170 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isSeedAdmin() {
+      return isSignedIn() && request.auth.token.email == 'admin.ti@kampus.ac.id';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && userDoc().data.role == 'admin')
+        || isSeedAdmin()
+      );
+    }
+
+    function isDosen() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && userDoc().data.role == 'dosen';
+    }
+
+    function isMahasiswa() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && userDoc().data.role == 'mahasiswa';
+    }
+
+    function myStudentId() {
+      return userDoc().data.student_id;
+    }
+
+    function myLecturerId() {
+      return userDoc().data.lecturer_id;
+    }
+
+    function isSupervisorOf(studentId) {
+      return isDosen()
+        && exists(/databases/$(database)/documents/student_supervisors/$(studentId + '_' + myLecturerId()));
+    }
+
+    function isPrimarySupervisorOf(studentId) {
+      return isDosen()
+        && exists(/databases/$(database)/documents/student_supervisors/$(studentId + '_' + myLecturerId()))
+        && get(/databases/$(database)/documents/student_supervisors/$(studentId + '_' + myLecturerId())).data.role == 'pembimbing_1';
+    }
+
+    match /login_lookup/{key} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isAdmin() || isSeedAdmin();
+    }
+
+    match /users/{uid} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() || isSeedAdmin();
+      allow update: if isAdmin()
+        || (isSignedIn() && request.auth.uid == uid && request.resource.data.role == resource.data.role);
+      allow delete: if isAdmin();
+    }
+
+    match /students/{studentId} {
+      allow read: if isAdmin()
+        || (isMahasiswa() && myStudentId() == studentId)
+        || isSupervisorOf(studentId);
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isMahasiswa() && myStudentId() == studentId && request.resource.data.progress == resource.data.progress)
+        || isSupervisorOf(studentId);
+    }
+
+    match /lecturers/{lecturerId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /student_supervisors/{pairId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /supervisions/{svId} {
+      allow read: if isAdmin()
+        || (isMahasiswa() && resource.data.student_id == myStudentId())
+        || isSupervisorOf(resource.data.student_id);
+      allow create: if isAdmin()
+        || (isMahasiswa() && request.resource.data.student_id == myStudentId());
+      allow update: if isAdmin() || isSupervisorOf(resource.data.student_id);
+      allow delete: if isAdmin();
+
+      match /chunks/{chunkId} {
+        allow read: if isAdmin()
+          || (isMahasiswa() && get(/databases/$(database)/documents/supervisions/$(svId)).data.student_id == myStudentId())
+          || isSupervisorOf(get(/databases/$(database)/documents/supervisions/$(svId)).data.student_id);
+        allow create: if isAdmin()
+          || (isMahasiswa() && get(/databases/$(database)/documents/supervisions/$(svId)).data.student_id == myStudentId());
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    match /revisions/{revId} {
+      allow read: if isAdmin()
+        || (isMahasiswa() && resource.data.student_id == myStudentId())
+        || isSupervisorOf(resource.data.student_id);
+      allow create: if isAdmin() || isSupervisorOf(request.resource.data.student_id);
+      allow update: if isAdmin()
+        || isSupervisorOf(resource.data.student_id)
+        || (
+          isMahasiswa()
+          && resource.data.student_id == myStudentId()
+          && request.resource.data.student_id == resource.data.student_id
+          && request.resource.data.status in ['belum_dikerjakan', 'sedang_dikerjakan', 'menunggu_pemeriksaan']
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /documents/{docId} {
+      allow read: if isAdmin()
+        || (isMahasiswa() && resource.data.student_id == myStudentId())
+        || isSupervisorOf(resource.data.student_id);
+      allow create: if isAdmin()
+        || (isMahasiswa() && request.resource.data.student_id == myStudentId());
+      allow update: if isAdmin() || isPrimarySupervisorOf(resource.data.student_id);
+      allow delete: if isAdmin();
+
+      match /chunks/{chunkId} {
+        allow read: if isAdmin()
+          || (isMahasiswa() && get(/databases/$(database)/documents/documents/$(docId)).data.student_id == myStudentId())
+          || isSupervisorOf(get(/databases/$(database)/documents/documents/$(docId)).data.student_id);
+        allow create: if isAdmin()
+          || (isMahasiswa() && get(/databases/$(database)/documents/documents/$(docId)).data.student_id == myStudentId());
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    match /comments/{commentId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.resource.data.supervision_id != null
+          && isSupervisorOf(get(/databases/$(database)/documents/supervisions/$(request.resource.data.supervision_id)).data.student_id)
+        )
+        || (
+          request.resource.data.document_id != null
+          && isSupervisorOf(get(/databases/$(database)/documents/documents/$(request.resource.data.document_id)).data.student_id)
+        )
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /notifications/{noteId} {
+      allow read, update: if isSignedIn() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow create: if isSignedIn();
+      allow delete: if isAdmin();
+    }
+
+    match /activity_logs/{actId} {
+      allow read: if isAdmin();
+      allow create: if isSignedIn() && (request.resource.data.user_id == request.auth.uid || isAdmin());
+      allow update, delete: if isAdmin();
+    }
+  }
+}

@@ -75,12 +75,11 @@ export default function BimbinganDetailPage() {
           {item.attachment_url && (
             <div className="border-t border-border pt-4">
               <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Dokumen Pendukung</h3>
-              <a
-                href={item.attachment_url}
-                className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-button border border-border px-4 text-sm font-semibold text-primary hover:bg-background"
-              >
-                <IconDownload size={16} />Unduh Lampiran
-              </a>
+              <div className="mt-2">
+                <Button variant="secondary" icon={IconDownload} onClick={() => supervisionsApi.downloadAttachment(item)}>
+                  Unduh Lampiran
+                </Button>
+              </div>
             </div>
           )}
 

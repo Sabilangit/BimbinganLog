@@ -124,12 +124,9 @@ export default function PemeriksaanDokumenPage() {
                 File <strong>{doc.file_name}</strong> diunggah pada {formatDate(doc.uploaded_at)}. Gunakan tombol unduh di bawah untuk membaca naskah lengkap secara lokal pada perangkat Anda.
               </p>
               <div className="mt-6">
-                <a
-                  href={`/api/documents/${doc.id}/download`}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-button border border-border px-4 text-sm font-semibold text-primary hover:bg-background"
-                >
-                  <IconDownload size={16} />Unduh Dokumen Lengkap
-                </a>
+                <Button variant="secondary" icon={IconDownload} onClick={() => documentsApi.download(doc)}>
+                  Unduh Dokumen Lengkap
+                </Button>
               </div>
             </div>
           </div>

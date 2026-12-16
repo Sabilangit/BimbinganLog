@@ -143,12 +143,9 @@ export default function CatatanArahanPage() {
               <p className="mt-2 whitespace-pre-line text-sm leading-relaxed">{detail.discussion}</p>
             </div>
             {detail.attachment_url && (
-              <a
-                href={detail.attachment_url}
-                className="inline-flex min-h-11 items-center gap-2 rounded-button border border-border px-4 text-sm font-semibold text-primary hover:bg-background"
-              >
-                <IconDownload size={16} />Unduh Lampiran Mahasiswa
-              </a>
+              <Button variant="secondary" icon={IconDownload} onClick={() => supervisionsApi.downloadAttachment(detail)}>
+                Unduh Lampiran Mahasiswa
+              </Button>
             )}
             {detail.comments?.length > 0 && (
               <div className="border-t border-border pt-4">

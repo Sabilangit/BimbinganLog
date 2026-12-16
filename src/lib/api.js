@@ -1,3 +1,6 @@
+import { isFirebaseConfigured } from './firebase.js';
+import * as fbApi from './firebase-api.js';
+
 const qs = (params = {}) => {
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
@@ -32,30 +35,33 @@ export async function apiRequest(path, { method = 'GET', body, isFormData = fals
   return data;
 }
 
-export const authApi = {
+const restAuthApi = {
   login: (payload) => apiRequest('/api/auth/login', { method: 'POST', body: payload }),
   logout: () => apiRequest('/api/auth/logout', { method: 'POST' }),
   me: () => apiRequest('/api/auth/me'),
   updateProfile: (payload) => apiRequest('/api/auth/profile', { method: 'PATCH', body: payload }),
 };
 
-export const supervisionsApi = {
+const restSupervisionsApi = {
   list: (params) => apiRequest(`/api/supervisions${qs(params)}`),
   get: (id) => apiRequest(`/api/supervisions/${id}`),
   create: (payload, isFormData = false) =>
     apiRequest('/api/supervisions', { method: 'POST', body: payload, isFormData }),
   addComment: (id, payload) =>
     apiRequest(`/api/supervisions/${id}/comments`, { method: 'POST', body: payload }),
+  downloadAttachment: (sv) => {
+    if (sv?.attachment_url) window.location.assign(sv.attachment_url);
+  },
 };
 
-export const revisionsApi = {
+const restRevisionsApi = {
   list: (params) => apiRequest(`/api/revisions${qs(params)}`),
   create: (payload) => apiRequest('/api/revisions', { method: 'POST', body: payload }),
   updateStatus: (id, status) =>
     apiRequest(`/api/revisions/${id}/status`, { method: 'PATCH', body: { status } }),
 };
 
-export const documentsApi = {
+const restDocumentsApi = {
   list: (params) => apiRequest(`/api/documents${qs(params)}`),
   get: (id) => apiRequest(`/api/documents/${id}`),
   upload: (file) => {
@@ -67,18 +73,21 @@ export const documentsApi = {
     apiRequest(`/api/documents/${id}/comments`, { method: 'POST', body: { comment } }),
   review: (id, payload) =>
     apiRequest(`/api/documents/${id}/review`, { method: 'POST', body: payload }),
+  download: (item) => {
+    if (item?.id) window.location.assign(`/api/documents/${item.id}/download`);
+  },
 };
 
-export const studentsApi = {
+const restStudentsApi = {
   list: (params) => apiRequest(`/api/students${qs(params)}`),
   get: (id) => apiRequest(`/api/students/${id}`),
 };
 
-export const lecturersApi = {
+const restLecturersApi = {
   list: (params) => apiRequest(`/api/lecturers${qs(params)}`),
 };
 
-export const adminApi = {
+const restAdminApi = {
   stats: () => apiRequest('/api/admin/stats'),
   activity: (params) => apiRequest(`/api/admin/activity${qs(params)}`),
   createStudent: (payload) => apiRequest('/api/admin/students', { method: 'POST', body: payload }),
@@ -91,8 +100,18 @@ export const adminApi = {
   deleteLecturer: (id) => apiRequest(`/api/admin/lecturers/${id}`, { method: 'DELETE' }),
 };
 
-export const notificationsApi = {
+const restNotificationsApi = {
   list: () => apiRequest('/api/notifications'),
   markRead: (id) => apiRequest(`/api/notifications/${id}/read`, { method: 'PATCH' }),
   markAllRead: () => apiRequest('/api/notifications/read-all', { method: 'PATCH' }),
 };
+
+export const isFirebaseMode = isFirebaseConfigured;
+export const authApi = isFirebaseConfigured ? fbApi.authApi : restAuthApi;
+export const supervisionsApi = isFirebaseConfigured ? fbApi.supervisionsApi : restSupervisionsApi;
+export const revisionsApi = isFirebaseConfigured ? fbApi.revisionsApi : restRevisionsApi;
+export const documentsApi = isFirebaseConfigured ? fbApi.documentsApi : restDocumentsApi;
+export const studentsApi = isFirebaseConfigured ? fbApi.studentsApi : restStudentsApi;
+export const lecturersApi = isFirebaseConfigured ? fbApi.lecturersApi : restLecturersApi;
+export const adminApi = isFirebaseConfigured ? fbApi.adminApi : restAdminApi;
+export const notificationsApi = isFirebaseConfigured ? fbApi.notificationsApi : restNotificationsApi;

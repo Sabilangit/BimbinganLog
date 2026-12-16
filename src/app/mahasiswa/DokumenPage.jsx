@@ -87,12 +87,9 @@ export default function DokumenPage() {
       key: 'actions',
       header: 'Aksi',
       render: (r) => (
-        <a
-          href={`/api/documents/${r.id}/download`}
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-button border border-border px-3 text-xs font-semibold text-ink hover:bg-background"
-        >
-          <IconDownload size={14} />Unduh
-        </a>
+        <Button variant="secondary" className="min-h-10 px-3 text-xs" icon={IconDownload} onClick={() => documentsApi.download(r)}>
+          Unduh
+        </Button>
       ),
     },
   ];

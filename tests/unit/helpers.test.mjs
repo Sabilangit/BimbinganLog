@@ -9,6 +9,12 @@ import {
   validateStudentForm,
   validateLecturerForm,
 } from '../../src/lib/validation.js';
+import {
+  joinChunksToBytes,
+  MAX_FILE_BYTES,
+  splitBytesToChunks,
+  validateUploadFile,
+} from '../../src/lib/blob-chunks.js';
 
 test('format helpers bekerja sesuai spesifikasi Indonesia', () => {
   assert.equal(formatDate('2026-12-14'), '14 Des 2026');
@@ -30,4 +36,16 @@ test('validation helpers menolak input wajib yang kosong dan format salah', () =
   assert.ok(stErr.email);
   const lecErr = validateLecturerForm({ name: 'Dr. X', nidn: '041', email: 'x@kampus.ac.id' });
   assert.equal(Object.keys(lecErr).length, 0);
+});
+
+test('blob-chunks memvalidasi PDF/DOCX <= 10 MB serta split/join biner dengan utuh', () => {
+  assert.ok(validateUploadFile({ name: 'catatan.txt', size: 100 }).includes('PDF atau DOCX'));
+  assert.ok(validateUploadFile({ name: 'skripsi.pdf', size: MAX_FILE_BYTES + 1 }).includes('10 MB'));
+  assert.equal(validateUploadFile({ name: 'skripsi.docx', size: 2048 }), '');
+
+  const sample = new TextEncoder().encode('%PDF-1.4\nBimbinganLog Binary Payload 0123456789');
+  const chunks = splitBytesToChunks(sample, 10);
+  assert.ok(chunks.length >= 4);
+  const restored = joinChunksToBytes(chunks);
+  assert.deepEqual(restored, sample);
 });
