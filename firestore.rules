@@ -66,9 +66,10 @@ service cloud.firestore {
     }
 
     match /students/{studentId} {
-      allow read: if isAdmin()
+      allow get: if isAdmin()
         || (isMahasiswa() && myStudentId() == studentId)
         || isSupervisorOf(studentId);
+      allow list: if isAdmin();
       allow create, delete: if isAdmin();
       allow update: if isAdmin()
         || (isMahasiswa() && myStudentId() == studentId && request.resource.data.progress == resource.data.progress)
@@ -86,9 +87,12 @@ service cloud.firestore {
     }
 
     match /supervisions/{svId} {
-      allow read: if isAdmin()
+      allow get: if isAdmin()
         || (isMahasiswa() && resource.data.student_id == myStudentId())
         || isSupervisorOf(resource.data.student_id);
+      allow list: if isAdmin()
+        || isDosen()
+        || (isMahasiswa() && resource.data.student_id == myStudentId());
       allow create: if isAdmin()
         || (isMahasiswa() && request.resource.data.student_id == myStudentId());
       allow update: if isAdmin() || isSupervisorOf(resource.data.student_id);
@@ -105,9 +109,12 @@ service cloud.firestore {
     }
 
     match /revisions/{revId} {
-      allow read: if isAdmin()
+      allow get: if isAdmin()
         || (isMahasiswa() && resource.data.student_id == myStudentId())
         || isSupervisorOf(resource.data.student_id);
+      allow list: if isAdmin()
+        || isDosen()
+        || (isMahasiswa() && resource.data.student_id == myStudentId());
       allow create: if isAdmin() || isSupervisorOf(request.resource.data.student_id);
       allow update: if isAdmin()
         || isSupervisorOf(resource.data.student_id)
@@ -121,9 +128,12 @@ service cloud.firestore {
     }
 
     match /documents/{docId} {
-      allow read: if isAdmin()
+      allow get: if isAdmin()
         || (isMahasiswa() && resource.data.student_id == myStudentId())
         || isSupervisorOf(resource.data.student_id);
+      allow list: if isAdmin()
+        || isDosen()
+        || (isMahasiswa() && resource.data.student_id == myStudentId());
       allow create: if isAdmin()
         || (isMahasiswa() && request.resource.data.student_id == myStudentId());
       allow update: if isAdmin() || isPrimarySupervisorOf(resource.data.student_id);

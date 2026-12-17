@@ -84,6 +84,58 @@ async function allMap(db, colName, constraints = []) {
   return { list, map: new Map(list.map((item) => [item.id, item])) };
 }
 
+/**
+ * Ambil data students & student_supervisors sesuai cakupan peran agar tidak men-scan koleksi terlarang.
+ */
+async function fetchScopedContext(db, user, student, lecturer) {
+  if (user.role === 'admin') {
+    const [{ list: students, map: studentMap }, { list: links }] = await Promise.all([
+      allMap(db, 'students'),
+      allMap(db, 'student_supervisors'),
+    ]);
+    return { students, studentMap, studentIds: students.map((s) => s.id), links };
+  }
+
+  if (user.role === 'mahasiswa') {
+    if (!student) return { students: [], studentMap: new Map(), studentIds: [], links: [] };
+    const { list: links } = await allMap(db, 'student_supervisors', [where('student_id', '==', student.id)]);
+    return {
+      students: [student],
+      studentMap: new Map([[student.id, student]]),
+      studentIds: [student.id],
+      links,
+    };
+  }
+
+  if (user.role === 'dosen' && lecturer) {
+    const { list: myLinks } = await allMap(db, 'student_supervisors', [where('lecturer_id', '==', lecturer.id)]);
+    const studentIds = [...new Set(myLinks.map((l) => l.student_id))];
+    const [stSnaps, linkGroups] = await Promise.all([
+      Promise.all(studentIds.map((sid) => getDoc(doc(db, 'students', sid)))),
+      Promise.all(studentIds.map((sid) => allMap(db, 'student_supervisors', [where('student_id', '==', sid)]))),
+    ]);
+    const students = stSnaps.filter((s) => s.exists()).map((s) => ({ id: s.id, ...s.data() }));
+    const studentMap = new Map(students.map((s) => [s.id, s]));
+    const links = linkGroups.flatMap((g) => g.list);
+    return { students, studentMap, studentIds, links };
+  }
+
+  return { students: [], studentMap: new Map(), studentIds: [], links: [] };
+}
+
+/**
+ * Ambil dokumen koleksi (supervisions, revisions, documents) sesuai cakupan studentIds untuk mahasiswa/dosen.
+ */
+async function fetchByStudentScope(db, colName, role, studentIds) {
+  if (role === 'admin') return allMap(db, colName);
+  if (!studentIds.length) return { list: [], map: new Map() };
+  const groups = await Promise.all(
+    studentIds.map((sid) => allMap(db, colName, [where('student_id', '==', sid)])),
+  );
+  const list = groups.flatMap((g) => g.list);
+  return { list, map: new Map(list.map((item) => [item.id, item])) };
+}
+
 async function logActivity(db, userId, action, detail) {
   await setDoc(doc(db, 'activity_logs', newId()), {
     user_id: userId,
@@ -255,25 +307,16 @@ export const authApi = {
 export const supervisionsApi = {
   async list(params = {}) {
     const { db, user, student, lecturer } = await getCtx();
-    const [{ list: svs }, { map: studentMap }, { map: lecMap }, { map: userMap }] = await Promise.all([
-      user.role === 'mahasiswa' && student
-        ? allMap(db, 'supervisions', [where('student_id', '==', student.id)])
-        : allMap(db, 'supervisions'),
-      allMap(db, 'students'),
+    const [{ studentMap, studentIds }, { map: lecMap }, { map: userMap }] = await Promise.all([
+      fetchScopedContext(db, user, student, lecturer),
       allMap(db, 'lecturers'),
       allMap(db, 'users'),
     ]);
-
-    let allowedStudentIds = null;
-    if (user.role === 'dosen' && lecturer) {
-      const { list: links } = await allMap(db, 'student_supervisors', [where('lecturer_id', '==', lecturer.id)]);
-      allowedStudentIds = new Set(links.map((l) => l.student_id));
-    }
+    const { list: svs } = await fetchByStudentScope(db, 'supervisions', user.role, studentIds);
 
     const q = String(params.q || '').trim().toLowerCase();
     return svs
       .filter((sv) => {
-        if (allowedStudentIds && !allowedStudentIds.has(sv.student_id)) return false;
         if (params.studentId && sv.student_id !== params.studentId) return false;
         if (params.status && sv.status !== params.status) return false;
         return true;
@@ -441,25 +484,16 @@ export const supervisionsApi = {
 export const revisionsApi = {
   async list(params = {}) {
     const { db, user, student, lecturer } = await getCtx();
-    const [{ list: revs }, { map: studentMap }, { map: lecMap }, { map: userMap }] = await Promise.all([
-      user.role === 'mahasiswa' && student
-        ? allMap(db, 'revisions', [where('student_id', '==', student.id)])
-        : allMap(db, 'revisions'),
-      allMap(db, 'students'),
+    const [{ studentMap, studentIds }, { map: lecMap }, { map: userMap }] = await Promise.all([
+      fetchScopedContext(db, user, student, lecturer),
       allMap(db, 'lecturers'),
       allMap(db, 'users'),
     ]);
-
-    let allowedStudentIds = null;
-    if (user.role === 'dosen' && lecturer) {
-      const { list: links } = await allMap(db, 'student_supervisors', [where('lecturer_id', '==', lecturer.id)]);
-      allowedStudentIds = new Set(links.map((l) => l.student_id));
-    }
+    const { list: revs } = await fetchByStudentScope(db, 'revisions', user.role, studentIds);
 
     const q = String(params.q || '').trim().toLowerCase();
     return revs
       .filter((r) => {
-        if (allowedStudentIds && !allowedStudentIds.has(r.student_id)) return false;
         if (params.studentId && r.student_id !== params.studentId) return false;
         if (params.status && r.status !== params.status) return false;
         return true;
@@ -549,19 +583,18 @@ export const revisionsApi = {
 export const documentsApi = {
   async list(params = {}) {
     const { db, user, student, lecturer } = await getCtx();
-    const [{ list: docs }, { map: studentMap }, { map: userMap }, { list: allComments }] = await Promise.all([
-      user.role === 'mahasiswa' && student
-        ? allMap(db, 'documents', [where('student_id', '==', student.id)])
-        : allMap(db, 'documents'),
-      allMap(db, 'students'),
+    const [{ studentMap, studentIds, links }, { map: userMap }, { list: allComments }] = await Promise.all([
+      fetchScopedContext(db, user, student, lecturer),
       allMap(db, 'users'),
       allMap(db, 'comments'),
     ]);
+    const { list: docs } = await fetchByStudentScope(db, 'documents', user.role, studentIds);
 
     const supRoleByStudent = new Map();
     if (user.role === 'dosen' && lecturer) {
-      const { list: links } = await allMap(db, 'student_supervisors', [where('lecturer_id', '==', lecturer.id)]);
-      for (const l of links) supRoleByStudent.set(l.student_id, l.role);
+      for (const l of links) {
+        if (l.lecturer_id === lecturer.id) supRoleByStudent.set(l.student_id, l.role);
+      }
     }
 
     const commentsByDoc = new Map();
@@ -576,7 +609,6 @@ export const documentsApi = {
     const q = String(params.q || '').trim().toLowerCase();
     return docs
       .filter((d) => {
-        if (user.role === 'dosen' && !supRoleByStudent.has(d.student_id)) return false;
         if (params.studentId && d.student_id !== params.studentId) return false;
         if (params.status && d.review_status !== params.status) return false;
         return true;
@@ -758,36 +790,20 @@ export const documentsApi = {
 export const studentsApi = {
   async list(params = {}) {
     const { db, user, student, lecturer } = await getCtx();
-    const [
-      { list: students },
-      { map: userMap },
-      { list: links },
-      { map: lecMap },
-      { list: svs },
-      { list: revs },
-      { list: docs },
-    ] = await Promise.all([
-      allMap(db, 'students'),
+    const [{ students, studentIds, links }, { map: userMap }, { map: lecMap }] = await Promise.all([
+      fetchScopedContext(db, user, student, lecturer),
       allMap(db, 'users'),
-      allMap(db, 'student_supervisors'),
       allMap(db, 'lecturers'),
-      allMap(db, 'supervisions'),
-      allMap(db, 'revisions'),
-      allMap(db, 'documents'),
     ]);
-
-    const allowedIds = user.role === 'dosen' && lecturer
-      ? new Set(links.filter((l) => l.lecturer_id === lecturer.id).map((l) => l.student_id))
-      : null;
+    const [{ list: svs }, { list: revs }, { list: docs }] = await Promise.all([
+      fetchByStudentScope(db, 'supervisions', user.role, studentIds),
+      fetchByStudentScope(db, 'revisions', user.role, studentIds),
+      fetchByStudentScope(db, 'documents', user.role, studentIds),
+    ]);
 
     const q = String(params.q || '').trim().toLowerCase();
     return students
-      .filter((s) => {
-        if (user.role === 'mahasiswa' && s.id !== student?.id) return false;
-        if (allowedIds && !allowedIds.has(s.id)) return false;
-        if (params.status && s.thesis_status !== params.status) return false;
-        return true;
-      })
+      .filter((s) => !params.status || s.thesis_status === params.status)
       .map((s) => {
         const u = userMap.get(s.user_id);
         const sups = links
